@@ -160,6 +160,11 @@
     </div>
   </div>
 
+  <!-- 토스트 알림 -->
+  <div id="toastMessage"
+    class="fixed bottom-8 left-1/2 -translate-x-1/2 z-[60] px-5 py-2.5 bg-slate-900/90 text-white text-sm font-semibold rounded-full shadow-lg pointer-events-none opacity-0 transition-opacity duration-300 hidden">
+  </div>
+
   <script>
     // ★ [필수 수정] 아래 따옴표 안에 구글 앱 스크립트 웹 앱 배포 URL을 넣어주세요!
     const GAS_WEB_APP_URL = "https://script.google.com/macros/s/AKfycby2S3Ci-lEmxHUgkXu7gqZMdo0XMKt3RQmlZjqdULgjR27HhBfs2Xf5dED7zZRmA2PCLA/exec";
@@ -425,13 +430,55 @@
     function closeModal() { document.getElementById('cardModal').classList.add('hidden'); }
     function closePreview() { document.getElementById('previewModal').classList.add('hidden'); }
 
-    function captureWebCard() {
-      let captureArea = document.getElementById('captureArea');
-      html2canvas(captureArea, { scale: 2, backgroundColor: "#ffffff" }).then(canvas => {
+    let toastHideTimer = null;
+    let toastFadeTimer = null;
+
+    function showToast(message) {
+      const toast = document.getElementById('toastMessage');
+      if (!toast) return;
+      clearTimeout(toastHideTimer);
+      clearTimeout(toastFadeTimer);
+      toast.textContent = message;
+      toast.classList.remove('hidden');
+      requestAnimationFrame(() => {
+        toast.classList.remove('opacity-0');
+        toast.classList.add('opacity-100');
+      });
+      toastFadeTimer = setTimeout(() => {
+        toast.classList.remove('opacity-100');
+        toast.classList.add('opacity-0');
+        toastHideTimer = setTimeout(() => {
+          toast.classList.add('hidden');
+        }, 300);
+      }, 2000);
+    }
+
+    async function captureWebCard() {
+      const captureArea = document.getElementById('captureArea');
+      let capturedCanvas = null;
+      try {
+        const canvasPromise = html2canvas(captureArea, { scale: 2, backgroundColor: "#ffffff" }).then(canvas => {
+          capturedCanvas = canvas;
+          return canvas;
+        });
+        if (!navigator.clipboard || !navigator.clipboard.write || typeof ClipboardItem === 'undefined') {
+          await canvasPromise;
+          throw new Error('Clipboard API unavailable');
+        }
+        const blobPromise = canvasPromise.then(canvas => new Promise((resolve, reject) => {
+          canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('Canvas toBlob failed')), 'image/png');
+        }));
+        await navigator.clipboard.write([
+          new ClipboardItem({ 'image/png': blobPromise })
+        ]);
+        showToast('이미지 복사 완료');
+      } catch (err) {
+        console.error('클립보드 복사 실패:', err);
+        const canvas = capturedCanvas || await html2canvas(captureArea, { scale: 2, backgroundColor: "#ffffff" });
         capturedDataUrl = canvas.toDataURL('image/png');
         document.getElementById('previewImage').src = capturedDataUrl;
         document.getElementById('previewModal').classList.remove('hidden');
-      });
+      }
     }
 
     function downloadCapturedImage() {
